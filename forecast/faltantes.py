@@ -37,7 +37,8 @@ Fuentes (todas ya usadas por el sistema):
 Notas de datos:
   - STOCK y Cant NV/Ent están en cajas → comparación directa, sin conversión.
   - Día sin snapshot de stock: se usa el snapshot anterior más cercano (estimado=True).
-  - Exclusiones: SKU contables (SKU_EXCLUIDOS) y unitarios (sin "x" en la descripción).
+  - Exclusiones: SKU contables (SKU_EXCLUIDOS), exclusiones del dashboard
+    (mrp_faltantes_exclusiones, ver skus_excluidos()) y unitarios (sin "x" en la descripción).
   - VU=0 o SKU sin VU en maestro: no se filtra por VU (solo se descartan vencidos);
     su stock_apto == stock_total → nunca dará 'vu_insuficiente'.
 
@@ -73,20 +74,25 @@ BODEGAS_PROYECTO = ["VESP01", "BSUR01", "VARA01"]
 # Vacío -> sólo Traverso. Default DBMontanerV2 (no requiere tocar docker-compose).
 SQL_DB_TRAVERSO = os.environ.get("SQL_DATABASE", "DBTraversoV2").strip()
 SQL_DB_MONTANER = os.environ.get("SQL_DB_MONTANER", "DBMontanerV2").strip()
-# SKU excluidos del informe: contables (arriendo, reciclaje, recup. gastos)
-# y otros no medibles como faltante por definición de negocio.
+# SKU excluidos del informe que viven en el CÓDIGO: solo los contables (arriendo,
+# reciclaje, recup. gastos), que nunca se reintegran.
+# (30-11-2026) Las exclusiones de negocio (maquila, descontinuados, unitarios mal
+# detectados, etc.) se administran desde el dashboard (Herramientas > Exclusiones
+# faltantes) en la tabla mrp_faltantes_exclusiones. Ver skus_excluidos().
 SKU_EXCLUIDOS = {
     "1000000000", "1061000000", "1061000001",   # contables
-    "500170200", "141041660", "141041650",       # excluidos por logística/negocio
-    "115038175",
-    "210038250", "220038250",            # AJI CREMA/PEBRE NUESTRA COCINA - discontinuados temp. glaso 13-10-2026
-    "230030105",                         # AJI SALSA TOTTUS 10x1000 BOLSA - discontinuado temp. cambio de imagen, reintegrar al definir Tottus nueva imagen. glaso 27-10-2026
-    "260033175",                         # MOSTAZA CUISINE &CO 12x500 DOYPACK - descontinuado hasta nuevo aviso glaso 29-10-2026
-    "270024110",                         # descontinuado, maquila (fuera de MRP). glaso 06-11-2026
-    "641071256",                         # CAFE MELITTA 250, unitario (EXTRAFUERTE engaña la regla sin x). glaso 18-11-2026
-    "164010176",                         # unitario (la regla sin x no lo detecta). glaso 23-11-2026
-    "260019505",                         # MOSTAZA MIEL 250X25G - maquila MULTI X (no marca Traverso). glaso 30-11-2026
 }
+
+
+def skus_excluidos():
+    """SKU_EXCLUIDOS (contables) ∪ exclusiones activas de mrp_faltantes_exclusiones.
+    Sin respaldo silencioso: si la tabla no se puede leer, el cálculo FALLA (y el cron
+    avisa al admin) en vez de volver a incluir SKU excluidos sin que nadie lo note."""
+    from db_mrp import engine as _eng_mrp
+    with _eng_mrp.connect() as c:
+        activos = {str(r[0]).strip() for r in
+                   c.execute(text("SELECT sku FROM mrp_faltantes_exclusiones WHERE activo"))}
+    return SKU_EXCLUIDOS | activos
 
 # Clientes excluidos del informe: sus OV NO cuentan como faltante.
 # Motivo: corresponden a "castigo a transportistas por pérdida de producto", no a
@@ -370,7 +376,9 @@ def _leer_ov(conn):
     return grupos
 
 
-def _agregar_ov(grupos, desde, hasta):
+def _agregar_ov(grupos, desde, hasta, excluidos=None):
+    if excluidos is None:
+        excluidos = skus_excluidos()
     por_cli = defaultdict(lambda: {"programado": 0.0, "no_entregado": 0.0})
     prog_sd = defaultdict(float)
     desc = {}
@@ -379,7 +387,7 @@ def _agregar_ov(grupos, desde, hasta):
         fp = g["fecha_prog"]
         if fp is None or fp < desde or fp > hasta:
             continue
-        if sku in SKU_EXCLUIDOS or _es_unitario(g["descripcion"]):
+        if sku in excluidos or _es_unitario(g["descripcion"]):
             continue
         if g["cod_cli"].strip().upper() in CLIENTES_EXCLUIDOS:
             continue  # castigo a transportistas por pérdida de producto (no es entrega física)
@@ -402,8 +410,10 @@ def _agregar_ov(grupos, desde, hasta):
 # ── Cálculo principal ─────────────────────────────────────────────────────────
 
 def calcular_faltantes(desde, hasta, conn, engine):
+    excluidos = skus_excluidos()
+    logger.info("SKU excluidos del informe: %d (contables + dashboard).", len(excluidos))
     grupos = _leer_ov(conn)
-    por_cli, prog_sd, desc, nom = _agregar_ov(grupos, desde, hasta)
+    por_cli, prog_sd, desc, nom = _agregar_ov(grupos, desde, hasta, excluidos)
 
     vu = _leer_vida_util(engine)
     cats = _leer_categorias(engine)

@@ -26,6 +26,7 @@ from precision_api import router as precision_router
 from bitacora import router as bitacora_router   # Bitacora de eventos por linea
 from kpi_operacion import router as operacion_router   # KPIs semanales de operacion
 from params_edicion import router as params_edicion_router   # Edicion de parametros (Fase 2)
+from faltantes_exclusiones import router as falt_excl_router   # Exclusiones de faltantes (Herramientas)
 from analisis_linea import router as analisis_linea_router   # Analisis de linea (carga requerida, semaforo)
 from analisis_diagnostico import router as analisis_diag_router   # Analisis de linea: diagnostico, palancas, IA, casos
 from conocimiento_empirico import router as aprendizaje_router   # Aprendizaje: conocimiento empirico e intervenciones
@@ -77,6 +78,7 @@ app.include_router(precision_router)  # Precision del forecast (vintages h=1/h=2
 app.include_router(bitacora_router)   # Bitacora de eventos por linea (evaluacion operacion)
 app.include_router(operacion_router)  # KPIs semanales de operacion por linea
 app.include_router(params_edicion_router)  # Edicion de parametros con PIN e historial
+app.include_router(falt_excl_router)  # Exclusiones del informe de faltantes (mismo PIN)
 app.include_router(analisis_linea_router)  # Analisis de linea: carga requerida y semaforo
 app.include_router(analisis_diag_router)  # Analisis de linea: diagnostico, palancas, IA y casos
 app.include_router(aprendizaje_router)  # Aprendizaje: conocimiento empirico e intervenciones

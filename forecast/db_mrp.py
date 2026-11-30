@@ -786,6 +786,12 @@ def borrar_todas_lineas():
 
 # ── Faltantes por quiebre ─────────────────────────────────────────────────────
 
+# (30-11-2026) Filtro de LECTURA de las exclusiones del dashboard (Herramientas >
+# Exclusiones faltantes). Oculta de inmediato, también en el historial, los SKU con
+# exclusión activa, sin borrar filas: al reactivar, el historial vuelve a verse.
+# El cálculo (faltantes.skus_excluidos) los deja fuera desde la próxima corrida.
+FILTRO_EXCLUSIONES_FALTANTES = "sku NOT IN (SELECT sku FROM mrp_faltantes_exclusiones WHERE activo)"
+
 def upsert_faltantes(filas: list[dict]):
     """Inserta/actualiza filas de mrp_faltantes en batch. Idempotente por PK
     (fecha, sku, cod_cliente): re-correr un día pisa sus filas sin duplicar.
@@ -836,11 +842,11 @@ def borrar_faltantes_rango(desde: str, hasta: str):
 def get_faltantes_por_fecha(fecha: str) -> list[dict]:
     """Faltantes de un día (YYYY-MM-DD), ordenados por faltante desc."""
     with get_session() as session:
-        rows = session.execute(text("""
+        rows = session.execute(text(f"""
             SELECT fecha, sku, descripcion, cod_cliente, nom_cliente, stock_ini_cj,
                    programado_cj, no_entregado_cj, faltante_cj, stock_estimado, causa,
                    grupo, cat_comercial
-            FROM mrp_faltantes WHERE fecha = :f
+            FROM mrp_faltantes WHERE fecha = :f AND {FILTRO_EXCLUSIONES_FALTANTES}
             ORDER BY faltante_cj DESC, sku
         """), {"f": fecha}).mappings().all()
     return [dict(r) for r in rows]
@@ -852,7 +858,7 @@ def get_faltantes_evolutivo(sku: str | None = None,
                             hasta: str | None = None) -> list[dict]:
     """Serie diaria de faltante total (cajas), filtrable por SKU, cliente y rango
     de fechas [desde, hasta] (YYYY-MM-DD). Agrega por fecha."""
-    cond = []
+    cond = [FILTRO_EXCLUSIONES_FALTANTES]
     params: dict = {}
     if sku:
         cond.append("sku = :sku"); params["sku"] = sku
@@ -1995,14 +2001,14 @@ def resumen_faltantes_30d(dias: int = 30) -> dict:
 
     # 1) faltantes por (sku, fecha), sumando clientes + metadatos por sku
     with get_session() as s:
-        rows = s.execute(text("""
+        rows = s.execute(text(f"""
             SELECT sku, fecha::text AS fecha,
                    SUM(faltante_cj)  AS falta,
                    MAX(descripcion)  AS descripcion,
                    MAX(grupo)        AS grupo,
                    MAX(cat_comercial) AS cat_comercial
             FROM mrp_faltantes
-            WHERE fecha BETWEEN :d1 AND :d2
+            WHERE fecha BETWEEN :d1 AND :d2 AND {FILTRO_EXCLUSIONES_FALTANTES}
             GROUP BY sku, fecha
         """), {"d1": desde.isoformat(), "d2": hasta.isoformat()}).mappings().all()
 

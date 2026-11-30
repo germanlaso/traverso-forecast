@@ -132,7 +132,9 @@ def compilar(lunes: date) -> dict:
             falt_fecha = c.execute(sa.text("SELECT max(fecha) FROM mrp_faltantes")).scalar()
             if falt_fecha:
                 for r in c.execute(sa.text("""SELECT sku, max(descripcion) AS d, sum(faltante_cj) AS cj FROM mrp_faltantes
-                                              WHERE fecha = :f AND faltante_cj > 0 GROUP BY sku"""), {"f": falt_fecha}):
+                                              WHERE fecha = :f AND faltante_cj > 0
+                                                AND sku NOT IN (SELECT sku FROM mrp_faltantes_exclusiones WHERE activo)
+                                              GROUP BY sku"""), {"f": falt_fecha}):
                     falt[r.sku] = {"desc": r.d, "cj": float(r.cj)}
         except Exception:
             c.rollback()

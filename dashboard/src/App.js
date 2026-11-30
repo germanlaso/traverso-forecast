@@ -14,6 +14,7 @@ import Eventos from './components/Eventos';
 import ConciliacionOF from './components/ConciliacionOF';
 import FaltantesResumen from './components/FaltantesResumen';
 import MonitorDatalake from './components/MonitorDatalake';
+import ExclusionesFaltantes from './components/ExclusionesFaltantes';   // Herramientas > Exclusiones faltantes
 import BitacoraEventos from './components/BitacoraEventos';
 import DashboardOperacion from './components/DashboardOperacion';
 import InformesOperacion from './components/InformesOperacion';
@@ -64,7 +65,7 @@ const NAV = [
   { key:'planificacion', label:'🏭 Planificación', tabs:[['stockdiario','Stock Diario'],['detalle','Detalle Producción'],['campanas','Campañas'],['programacion','Programación Diaria'],['bitacora','Bitácora']] },
   { key:'control', label:'📊 Control', tabs:[['faltantes','Faltantes'],['resumen30','Resumen 30d'],['quiebres','Mapa de Quiebres'],['analisislinea','Análisis de Línea']] },
   { key:'informes', label:'📑 Informes', tabs:[['faltantes','Faltantes'],['resumen30','Resumen 30d'],['precision','Precisión Forecast'],['rendimiento','Rendimiento'],['informeia','Informe semanal'],['aprendido','Base de conocimiento']] },
-  { key:'herramientas', label:'🛠️ Herramientas', tabs:[['parametros','Parámetros'],['monitor','Salud Datalake']] },
+  { key:'herramientas', label:'🛠️ Herramientas', tabs:[['parametros','Parámetros'],['exclusiones','Exclusiones faltantes'],['monitor','Salud Datalake']] },
   { key:'soporte', label:'🛟 Soporte', tabs:[['ayuda','Ayuda'],['academia','Academia'],['mostacin','Chat de consultas'],['novedades','Novedades']] },
 ];
 
@@ -1456,6 +1457,7 @@ function AppInner() {
         {activeTab === 'conciliacion' && <ConciliacionOF />}
         {activeTab === 'resumen30' && <FaltantesResumen />}
         {activeTab === 'monitor' && <MonitorDatalake />}
+        {activeTab === 'exclusiones' && <ExclusionesFaltantes />}
         {activeTab === 'bitacora' && <BitacoraEventos />}
         {activeTab === 'rendimiento' && <DashboardOperacion />}
         {activeTab === 'informeia' && <InformesOperacion />}
