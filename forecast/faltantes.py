@@ -94,6 +94,21 @@ def skus_excluidos():
                    c.execute(text("SELECT sku FROM mrp_faltantes_exclusiones WHERE activo"))}
     return SKU_EXCLUIDOS | activos
 
+
+def nv_excluidas():
+    """NV excluidas del informe (tabla mrp_faltantes_nv_excluidas, activas).
+    Caso de origen (22-12-2026): NV cerradas sin entrega y reingresadas como NV nueva
+    (p. ej. con otro código de cliente). El motor no puede vincular la NV original
+    con la de reemplazo y la contaría como faltante, y después volvería a contar la
+    NV nueva → doble conteo.
+    Devuelve un set de (bd, num_nv) con bd en {'TR','MO'} y num_nv como str.
+    Sin respaldo silencioso: si la tabla no se puede leer, el cálculo FALLA (y el cron
+    avisa al admin) en vez de volver a incluir NV excluidas sin que nadie lo note."""
+    from db_mrp import engine as _eng_mrp
+    with _eng_mrp.connect() as c:
+        return {(str(r[0]).strip().upper(), str(r[1]).strip()) for r in
+                c.execute(text("SELECT bd, num_nv FROM mrp_faltantes_nv_excluidas WHERE activo"))}
+
 # Clientes excluidos del informe: sus OV NO cuentan como faltante.
 # Motivo: corresponden a "castigo a transportistas por pérdida de producto", no a
 # una entrega física, por lo que contarlas sería un falso positivo. Los códigos
@@ -376,9 +391,11 @@ def _leer_ov(conn):
     return grupos
 
 
-def _agregar_ov(grupos, desde, hasta, excluidos=None):
+def _agregar_ov(grupos, desde, hasta, excluidos=None, nv_excl=None):
     if excluidos is None:
         excluidos = skus_excluidos()
+    if nv_excl is None:
+        nv_excl = nv_excluidas()
     por_cli = defaultdict(lambda: {"programado": 0.0, "no_entregado": 0.0})
     prog_sd = defaultdict(float)
     desc = {}
@@ -387,6 +404,8 @@ def _agregar_ov(grupos, desde, hasta, excluidos=None):
         fp = g["fecha_prog"]
         if fp is None or fp < desde or fp > hasta:
             continue
+        if (str(_bd).strip().upper(), str(_nv).strip()) in nv_excl:
+            continue  # NV excluida a mano (p. ej. cerrada y reingresada como otra NV)
         if sku in excluidos or _es_unitario(g["descripcion"]):
             continue
         if g["cod_cli"].strip().upper() in CLIENTES_EXCLUIDOS:
@@ -412,8 +431,10 @@ def _agregar_ov(grupos, desde, hasta, excluidos=None):
 def calcular_faltantes(desde, hasta, conn, engine):
     excluidos = skus_excluidos()
     logger.info("SKU excluidos del informe: %d (contables + dashboard).", len(excluidos))
+    nv_excl = nv_excluidas()
+    logger.info("NV excluidas del informe: %d (mrp_faltantes_nv_excluidas).", len(nv_excl))
     grupos = _leer_ov(conn)
-    por_cli, prog_sd, desc, nom = _agregar_ov(grupos, desde, hasta, excluidos)
+    por_cli, prog_sd, desc, nom = _agregar_ov(grupos, desde, hasta, excluidos, nv_excl)
 
     vu = _leer_vida_util(engine)
     cats = _leer_categorias(engine)
